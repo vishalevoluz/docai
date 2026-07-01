@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RAG Document Builder</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.47.0/iconfont/tabler-icons.min.css">
+<style>
+:root {
+  --surface-0: #f7f6f2;
+  --surface-1: #ffffff;
+  --surface-2: #ffffff;
+  --text-primary: #1c1c1a;
+  --text-secondary: #5f5e5a;
+  --text-muted: #8a8980;
+  --border: #e3e1d8;
+  --border-strong: #cbc9bd;
+  --accent: #185fa5;
+  --accent-bg: #e6f1fb;
+  --accent-text: #0c447c;
+  --danger-bg: #fcebeb;
+  --danger-text: #791f1f;
+  --danger-border: #f09595;
+  --radius: 8px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  min-height: 100vh;
+}
+.shell { max-width: 1180px; margin: 0 auto; padding: 1.5rem; }
+
+.header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+.header h1 { font-size: 20px; font-weight: 600; }
+.header .tag { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.status-pill { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 5px 12px; border-radius: 20px; border: 0.5px solid var(--border); background: var(--surface-1); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; }
+.status-dot.ok { background: #3b6d11; }
+.status-dot.warn { background: #ba7517; }
+
+.tabs { display: flex; gap: 4px; margin-bottom: 1.25rem; border-bottom: 0.5px solid var(--border); }
+.tab { padding: 10px 16px; font-size: 13px; font-weight: 500; color: var(--text-muted); cursor: pointer; border-bottom: 2px solid transparent; }
+.tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+
+.panel { display: none; }
+.panel.active { display: block; }
+
+.app { display: grid; grid-template-columns: 280px 1fr; min-height: 600px; border: 0.5px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+
+.sidebar { background: #fafaf7; border-right: 0.5px solid var(--border); padding: 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.sidebar-title { font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.06em; padding: 0 0.25rem; margin-bottom: 0.25rem; }
+.doc-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--radius); cursor: pointer; border: 0.5px solid transparent; background: transparent; width: 100%; text-align: left; transition: background 0.15s; color: var(--text-primary); }
+.doc-btn:hover { background: var(--surface-1); border-color: var(--border); }
+.doc-btn.active { background: var(--surface-1); border-color: var(--accent); color: var(--accent-text); }
+.doc-btn.active .doc-icon { color: var(--accent-text); }
+.doc-icon { font-size: 18px; color: var(--text-muted); flex-shrink: 0; }
+.doc-info { flex: 1; min-width: 0; }
+.doc-name { font-size: 13px; font-weight: 600; }
+.doc-desc { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+.divider { height: 0.5px; background: var(--border); margin: 0.5rem 0; }
+
+.rag-toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--surface-1); border: 0.5px solid var(--border); border-radius: var(--radius); }
+.rag-toggle-label { font-size: 12px; font-weight: 500; }
+.rag-toggle-sub { font-size: 10px; color: var(--text-muted); }
+.switch { position: relative; width: 36px; height: 20px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-track { position: absolute; inset: 0; background: var(--border-strong); border-radius: 20px; cursor: pointer; transition: background 0.15s; }
+.switch-track::before { content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px; background: white; border-radius: 50%; transition: transform 0.15s; }
+.switch input:checked + .switch-track { background: var(--accent); }
+.switch input:checked + .switch-track::before { transform: translateX(16px); }
+
+.main { display: flex; flex-direction: column; }
+.topbar { padding: 0.875rem 1.25rem; border-bottom: 0.5px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.topbar-left { display: flex; align-items: center; gap: 10px; }
+.doc-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; background: var(--accent-bg); color: var(--accent-text); }
+.topbar-title { font-size: 15px; font-weight: 600; }
+.topbar-actions { display: flex; align-items: center; gap: 8px; }
+.action-btn { display: flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: var(--radius); font-size: 13px; font-weight: 500; border: 0.5px solid var(--border-strong); background: var(--surface-1); cursor: pointer; color: var(--text-primary); transition: background 0.15s; }
+.action-btn:hover { background: var(--surface-0); }
+.action-btn.primary { background: var(--accent); border-color: var(--accent); color: white; }
+.action-btn.primary:hover { opacity: 0.92; }
+.action-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.content-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.input-section { padding: 1.25rem; border-bottom: 0.5px solid var(--border); }
+.input-label { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+.summary-input { width: 100%; min-height: 90px; font-size: 14px; font-family: inherit; color: var(--text-primary); background: #fdfcf9; border: 0.5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; resize: vertical; line-height: 1.6; }
+.summary-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
+.input-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+.char-count { font-size: 11px; color: var(--text-muted); }
+
+.output-section { flex: 1; padding: 1.25rem; overflow-y: auto; }
+.output-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 10px; color: var(--text-muted); text-align: center; padding: 2rem; }
+.output-placeholder i { font-size: 32px; }
+.output-placeholder p { font-size: 14px; line-height: 1.6; max-width: 300px; }
+
+.document-output { display: none; }
+.document-output.visible { display: block; }
+.retrieval-banner { display: none; align-items: center; gap: 8px; font-size: 12px; color: var(--accent-text); background: var(--accent-bg); border: 0.5px solid var(--accent); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 1rem; }
+.retrieval-banner.visible { display: flex; }
+.doc-header { margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 0.5px solid var(--border); }
+.doc-header h1 { font-size: 20px; font-weight: 600; margin-bottom: 4px; }
+.doc-meta { display: flex; gap: 1rem; font-size: 12px; color: var(--text-muted); flex-wrap: wrap; }
+.doc-section { margin-bottom: 1.5rem; }
+.doc-section h2 { font-size: 13px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+.doc-section p { font-size: 14px; line-height: 1.7; }
+.doc-section ul { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.doc-section ul li { font-size: 14px; line-height: 1.6; padding-left: 16px; position: relative; }
+.doc-section ul li::before { content: ''; position: absolute; left: 0; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.section-divider { height: 0.5px; background: var(--border); margin: 1rem 0; }
+
+.loading-state { display: none; flex-direction: column; align-items: center; justify-content: center; height: 200px; gap: 12px; }
+.loading-state.visible { display: flex; }
+.spinner { width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-size: 13px; color: var(--text-muted); }
+.error-banner { display: none; margin-bottom: 1rem; padding: 10px 14px; background: var(--danger-bg); border: 0.5px solid var(--danger-border); border-radius: var(--radius); font-size: 13px; color: var(--danger-text); }
+.error-banner.visible { display: block; }
+.token-info { display: none; align-items: center; gap: 14px; font-size: 11px; color: var(--text-muted); margin-bottom: 0.75rem; padding: 6px 12px; background: var(--surface-0); border: 0.5px solid var(--border); border-radius: var(--radius); }
+.token-info.visible { display: flex; }
+.token-chip { display: flex; align-items: center; gap: 4px; }
+.token-chip strong { color: var(--text-secondary); font-weight: 600; }
+.token-sep { color: var(--border-strong); }
+
+@media print {
+  .header, .tabs, .sidebar, .topbar, .input-section, .loading-state,
+  .output-placeholder, .token-info, .retrieval-banner, .error-banner { display: none !important; }
+  body { background: #fff; }
+  .shell { max-width: 100%; padding: 1.5rem 2rem; }
+  .app { display: block; border: none; border-radius: 0; box-shadow: none; }
+  .main, .content-area, .output-section { display: block; overflow: visible; padding: 0; }
+  .document-output { display: block !important; }
+  .doc-header h1 { font-size: 20pt; }
+  .doc-section h2 { font-size: 10pt; letter-spacing: 0.06em; }
+  .doc-section p, .doc-section ul li { font-size: 11pt; line-height: 1.6; }
+  .doc-section ul li::before { background: #185fa5; }
+  a { text-decoration: none; }
+}
+
+/* Knowledge base panel */
+.kb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+.kb-card { background: var(--surface-1); border: 0.5px solid var(--border); border-radius: 12px; padding: 1.25rem; }
+.kb-card h3 { font-size: 14px; font-weight: 600; margin-bottom: 4px; }
+.kb-card .sub { font-size: 12px; color: var(--text-muted); margin-bottom: 1rem; }
+.form-row { margin-bottom: 0.875rem; }
+.form-row label { display: block; font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-bottom: 4px; }
+.form-row select, .form-row input[type=text], .form-row textarea { width: 100%; padding: 8px 10px; font-size: 13px; border: 0.5px solid var(--border); border-radius: var(--radius); font-family: inherit; background: #fdfcf9; }
+.form-row textarea { min-height: 100px; resize: vertical; line-height: 1.5; }
+.form-row input[type=file] { font-size: 12px; }
+.upload-tabs { display: flex; gap: 4px; margin-bottom: 0.875rem; }
+.upload-tab { flex: 1; text-align: center; padding: 6px; font-size: 12px; font-weight: 500; border: 0.5px solid var(--border); cursor: pointer; color: var(--text-muted); }
+.upload-tab:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.upload-tab:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.upload-tab.active { background: var(--accent-bg); color: var(--accent-text); border-color: var(--accent); }
+
+.doc-list { display: flex; flex-direction: column; gap: 6px; max-height: 480px; overflow-y: auto; }
+.doc-list-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0.5px solid var(--border); border-radius: var(--radius); }
+.doc-list-icon { font-size: 16px; color: var(--text-muted); }
+.doc-list-info { flex: 1; min-width: 0; }
+.doc-list-title { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-list-meta { font-size: 11px; color: var(--text-muted); }
+.doc-list-type { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 10px; background: var(--accent-bg); color: var(--accent-text); }
+.del-btn { background: none; border: none; cursor: pointer; color: var(--text-muted); font-size: 16px; padding: 4px; }
+.del-btn:hover { color: var(--danger-text); }
+.empty-kb { text-align: center; padding: 2rem 1rem; color: var(--text-muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="header">
+    <div>
+      <h1>RAG Document Builder</h1>
+      <div class="tag">FRD · TRD · PRD · BRD · MoM — grounded in your own reference documents</div>
+    </div>
+    <div class="status-pill" id="status-pill">
+      <span class="status-dot warn" id="status-dot"></span>
+      <span id="status-text">Checking server…</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="generate" onclick="switchTab('generate')">Generate document</div>
+    <div class="tab" data-tab="knowledge" onclick="switchTab('knowledge')">Knowledge base</div>
+  </div>
+
+  <!-- GENERATE PANEL -->
+  <div class="panel active" id="panel-generate">
+    <div class="app">
+      <div class="sidebar">
+        <p class="sidebar-title">Document types</p>
+        <button class="doc-btn active" data-type="PRD" onclick="selectDoc(this)">
+          <i class="ti ti-layout-list doc-icon"></i>
+          <div class="doc-info"><div class="doc-name">PRD</div><div class="doc-desc">Product Requirements</div></div>
+        </button>
+        <button class="doc-btn" data-type="FRD" onclick="selectDoc(this)">
+          <i class="ti ti-file-description doc-icon"></i>
+          <div class="doc-info"><div class="doc-name">FRD</div><div class="doc-desc">Functional Requirements</div></div>
+        </button>
+        <button class="doc-btn" data-type="TRD" onclick="selectDoc(this)">
+          <i class="ti ti-code doc-icon"></i>
+          <div class="doc-info"><div class="doc-name">TRD</div><div class="doc-desc">Technical Requirements</div></div>
+        </button>
+        <button class="doc-btn" data-type="BRD" onclick="selectDoc(this)">
+          <i class="ti ti-briefcase doc-icon"></i>
+          <div class="doc-info"><div class="doc-name">BRD</div><div class="doc-desc">Business Requirements</div></div>
+        </button>
+        <button class="doc-btn" data-type="MoM" onclick="selectDoc(this)">
+          <i class="ti ti-users doc-icon"></i>
+          <div class="doc-info"><div class="doc-name">MoM</div><div class="doc-desc">Minutes of Meeting</div></div>
+        </button>
+
+        <div class="divider"></div>
+
+        <div class="rag-toggle-row">
+          <div>
+            <div class="rag-toggle-label">Use RAG retrieval</div>
+            <div class="rag-toggle-sub" id="rag-sub-text">Grounds output in your docs</div>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="rag-toggle" checked />
+            <span class="switch-track"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="main">
+        <div class="topbar">
+          <div class="topbar-left">
+            <span class="doc-badge" id="current-badge">PRD</span>
+            <span class="topbar-title" id="current-title">Product Requirements Document</span>
+          </div>
+          <div class="topbar-actions">
+            <button class="action-btn" id="copy-btn" onclick="copyOutput()" disabled><i class="ti ti-copy"></i> Copy</button>
+            <button class="action-btn" id="pdf-btn" onclick="downloadPDF()" disabled><i class="ti ti-file-type-pdf"></i> Download PDF</button>
+            <button class="action-btn primary" id="gen-btn" onclick="generate()"><i class="ti ti-sparkles"></i> Generate</button>
+          </div>
+        </div>
+
+        <div class="content-area">
+          <div class="input-section">
+            <div class="input-label"><i class="ti ti-align-left"></i> Project summary</div>
+            <textarea class="summary-input" id="summary-input" placeholder="Paste or type your project summary here. Include the goal, scope, stakeholders, and key features or decisions." oninput="updateCharCount()"></textarea>
+            <div class="input-footer"><span class="char-count" id="char-count">0 characters</span></div>
+          </div>
+
+          <div class="output-section">
+            <div class="error-banner" id="error-banner"></div>
+            <div class="retrieval-banner" id="retrieval-banner"></div>
+            <div class="token-info" id="token-info"></div>
+            <div class="loading-state" id="loading-state">
+              <div class="spinner"></div>
+              <span class="loading-text" id="loading-text">Generating document…</span>
+            </div>
+            <div class="output-placeholder" id="placeholder">
+              <i class="ti ti-file-plus"></i>
+              <p>Enter a project summary and click Generate to create your document.</p>
+            </div>
+            <div class="document-output" id="document-output"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KNOWLEDGE BASE PANEL -->
+  <div class="panel" id="panel-knowledge">
+    <div class="kb-grid">
+      <div class="kb-card">
+        <h3>Add reference document</h3>
+        <div class="sub">Upload past PRDs, TRDs, templates, or standards. These get embedded and retrieved at generation time.</div>
+
+        <div class="upload-tabs">
+          <div class="upload-tab active" data-mode="file" onclick="switchUploadMode('file')">Upload file</div>
+          <div class="upload-tab" data-mode="paste" onclick="switchUploadMode('paste')">Paste text</div>
+        </div>
+
+        <div class="form-row">
+          <label for="kb-doctype">Document type</label>
+          <select id="kb-doctype">
+            <option value="PRD">PRD</option>
+            <option value="FRD">FRD</option>
+            <option value="TRD">TRD</option>
+            <option value="BRD">BRD</option>
+            <option value="MoM">MoM</option>
+            <option value="general">General reference</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <label for="kb-title">Title</label>
+          <input type="text" id="kb-title" placeholder="e.g. Q3 mobile app TRD" />
+        </div>
+
+        <div class="form-row" id="kb-file-row">
+          <label for="kb-file">File (.pdf, .docx, .txt, .md)</label>
+          <input type="file" id="kb-file" accept=".pdf,.docx,.txt,.md" />
+        </div>
+
+        <div class="form-row" id="kb-paste-row" style="display:none">
+          <label for="kb-content">Content</label>
+          <textarea id="kb-content" placeholder="Paste the document text here"></textarea>
+        </div>
+
+        <button class="action-btn primary" style="width:100%; justify-content:center" onclick="uploadDoc()" id="kb-upload-btn">
+          <i class="ti ti-upload"></i> Add to knowledge base
+        </button>
+        <div class="error-banner" id="kb-error" style="margin-top:0.75rem"></div>
+      </div>
+
+      <div class="kb-card">
+        <h3>Knowledge base</h3>
+        <div class="sub" id="kb-count-text">Loading…</div>
+        <div class="doc-list" id="doc-list"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const API_BASE = '/api';
+const DOC_TYPES = {
+  PRD: { badge: 'PRD', title: 'Product Requirements Document', full: 'PRD (Product Requirements Document)' },
+  FRD: { badge: 'FRD', title: 'Functional Requirements Document', full: 'FRD (Functional Requirements Document)' },
+  TRD: { badge: 'TRD', title: 'Technical Requirements Document', full: 'TRD (Technical Requirements Document)' },
+  BRD: { badge: 'BRD', title: 'Business Requirements Document', full: 'BRD (Business Requirements Document)' },
+  MoM: { badge: 'MoM', title: 'Minutes of Meeting', full: 'MoM (Minutes of Meeting)' }
+};
+
+let currentType = 'PRD';
+let generatedText = '';
+
+// ---------- Tabs ----------
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.getElementById('panel-generate').classList.toggle('active', tab === 'generate');
+  document.getElementById('panel-knowledge').classList.toggle('active', tab === 'knowledge');
+  if (tab === 'knowledge') loadDocList();
+}
+
+// ---------- Health check ----------
+async function checkHealth() {
+  try {
+    const res = await fetch(API_BASE + '/health');
+    const data = await res.json();
+    const dot = document.getElementById('status-dot');
+    const text = document.getElementById('status-text');
+    if (data.anthropicConfigured && data.voyageConfigured) {
+      dot.className = 'status-dot ok';
+      text.textContent = 'Connected';
+    } else {
+      dot.className = 'status-dot warn';
+      const missing = [];
+      if (!data.anthropicConfigured) missing.push('ANTHROPIC_API_KEY');
+      if (!data.voyageConfigured) missing.push('VOYAGE_API_KEY');
+      text.textContent = 'Missing: ' + missing.join(', ');
+    }
+  } catch (e) {
+    document.getElementById('status-dot').className = 'status-dot warn';
+    document.getElementById('status-text').textContent = 'Server unreachable';
+  }
+}
+
+// ---------- Doc type selection ----------
+function selectDoc(btn) {
+  document.querySelectorAll('.doc-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentType = btn.dataset.type;
+  const d = DOC_TYPES[currentType];
+  document.getElementById('current-badge').textContent = d.badge;
+  document.getElementById('current-title').textContent = d.title;
+}
+
+function updateCharCount() {
+  const v = document.getElementById('summary-input').value;
+  document.getElementById('char-count').textContent = v.length + ' characters';
+}
+
+// ---------- Generation ----------
+function setLoading(on) {
+  document.getElementById('loading-state').classList.toggle('visible', on);
+  document.getElementById('gen-btn').disabled = on;
+  if (on) {
+    document.getElementById('placeholder').style.display = 'none';
+    document.getElementById('document-output').classList.remove('visible');
+    document.getElementById('copy-btn').disabled = true;
+    document.getElementById('pdf-btn').disabled = true;
+    document.getElementById('error-banner').classList.remove('visible');
+    document.getElementById('retrieval-banner').classList.remove('visible');
+    document.getElementById('token-info').classList.remove('visible');
+  }
+}
+
+function renderTokenInfo(usage) {
+  if (!usage) return;
+  const inp = usage.input_tokens || 0;
+  const out = usage.output_tokens || 0;
+  const total = inp + out;
+  const costIn = (inp / 1_000_000) * 3;
+  const costOut = (out / 1_000_000) * 15;
+  const costTotal = (costIn + costOut).toFixed(5);
+  const el = document.getElementById('token-info');
+  el.innerHTML =
+    '<i class="ti ti-cpu"></i>' +
+    '<span class="token-chip"><strong>In</strong> ' + inp.toLocaleString() + '</span>' +
+    '<span class="token-sep">·</span>' +
+    '<span class="token-chip"><strong>Out</strong> ' + out.toLocaleString() + '</span>' +
+    '<span class="token-sep">·</span>' +
+    '<span class="token-chip"><strong>Total</strong> ' + total.toLocaleString() + '</span>' +
+    '<span class="token-sep">·</span>' +
+    '<span class="token-chip"><strong>Est. cost</strong> $' + costTotal + '</span>';
+  el.classList.add('visible');
+}
+
+function downloadPDF() {
+  window.print();
+}
+
+function showError(msg) {
+  const el = document.getElementById('error-banner');
+  el.textContent = msg;
+  el.classList.add('visible');
+  document.getElementById('placeholder').style.display = '';
+  setLoading(false);
+}
+
+function copyOutput() {
+  if (generatedText) navigator.clipboard.writeText(generatedText).catch(() => {});
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderDocument(json, retrieval) {
+  const out = document.getElementById('document-output');
+  const today = new Date().toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' });
+
+  if (retrieval && retrieval.used) {
+    const banner = document.getElementById('retrieval-banner');
+    banner.innerHTML = '<i class="ti ti-database-search"></i> Grounded in ' + retrieval.chunksRetrieved +
+      ' retrieved chunk(s) from: ' + retrieval.sources.map(escHtml).join(', ');
+    banner.classList.add('visible');
+  }
+
+  let html = '<div class="doc-header"><h1>' + escHtml(json.title || DOC_TYPES[currentType].title) + '</h1>' +
+    '<div class="doc-meta"><span><i class="ti ti-calendar"></i> ' + today + '</span>' +
+    (json.version ? '<span>Version ' + escHtml(json.version) + '</span>' : '') +
+    (json.author ? '<span>' + escHtml(json.author) + '</span>' : '') + '</div></div>';
+
+  if (json.sections && Array.isArray(json.sections)) {
+    json.sections.forEach((sec, i) => {
+      if (i > 0) html += '<div class="section-divider"></div>';
+      html += '<div class="doc-section"><h2><i class="ti ti-' + (sec.icon || 'point') + '"></i>' + escHtml(sec.heading) + '</h2>';
+      if (sec.type === 'list' && Array.isArray(sec.items)) {
+        html += '<ul>' + sec.items.map(item => '<li>' + escHtml(item) + '</li>').join('') + '</ul>';
+      } else {
+        html += '<p>' + escHtml(sec.content || '') + '</p>';
+      }
+      html += '</div>';
+    });
+  }
+
+  out.innerHTML = html;
+  out.classList.add('visible');
+  document.getElementById('placeholder').style.display = 'none';
+  document.getElementById('copy-btn').disabled = false;
+  document.getElementById('pdf-btn').disabled = false;
+  generatedText = buildPlainText(json, today);
+}
+
+function buildPlainText(json, date) {
+  let t = (json.title || DOC_TYPES[currentType].title) + '\\n' + date + '\\n\\n';
+  if (json.sections) {
+    json.sections.forEach(sec => {
+      t += sec.heading.toUpperCase() + '\\n';
+      if (sec.type === 'list') sec.items.forEach(item => t += '• ' + item + '\\n');
+      else t += sec.content + '\\n';
+      t += '\\n';
+    });
+  }
+  return t;
+}
+
+async function generate() {
+  const summary = document.getElementById('summary-input').value.trim();
+  if (!summary) return showError('Please enter a project summary first.');
+  if (summary.length < 20) return showError('Summary is too short — add more context.');
+
+  setLoading(true);
+  const loadingMsgs = ['Retrieving relevant references…', 'Analysing your summary…', 'Structuring the document…', 'Writing sections…'];
+  let li = 0;
+  const lt = setInterval(() => {
+    li = (li + 1) % loadingMsgs.length;
+    document.getElementById('loading-text').textContent = loadingMsgs[li];
+  }, 1500);
+
+  try {
+    const useRag = document.getElementById('rag-toggle').checked;
+    const res = await fetch(API_BASE + '/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docType: currentType, summary, useRag })
+    });
+    const data = await res.json();
+    clearInterval(lt);
+    if (!res.ok) return showError(data.error || 'Generation failed');
+    renderDocument(data.document, data.retrieval);
+    renderTokenInfo(data.usage);
+  } catch (e) {
+    clearInterval(lt);
+    showError('Failed to reach server: ' + e.message);
+  } finally {
+    setLoading(false);
+  }
+}
+
+// ---------- Knowledge base ----------
+function switchUploadMode(mode) {
+  document.querySelectorAll('.upload-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  document.getElementById('kb-file-row').style.display = mode === 'file' ? '' : 'none';
+  document.getElementById('kb-paste-row').style.display = mode === 'paste' ? '' : 'none';
+}
+
+async function uploadDoc() {
+  const errEl = document.getElementById('kb-error');
+  errEl.classList.remove('visible');
+  const docType = document.getElementById('kb-doctype').value;
+  const title = document.getElementById('kb-title').value.trim();
+  const mode = document.querySelector('.upload-tab.active').dataset.mode;
+  const btn = document.getElementById('kb-upload-btn');
+
+  btn.disabled = true;
+  btn.innerHTML = '<i class="ti ti-loader-2"></i> Adding…';
+
+  try {
+    let res;
+    if (mode === 'file') {
+      const fileInput = document.getElementById('kb-file');
+      if (!fileInput.files[0]) throw new Error('Choose a file first');
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+      formData.append('docType', docType);
+      formData.append('title', title);
+      res = await fetch(API_BASE + '/documents/upload', { method: 'POST', body: formData });
+    } else {
+      const content = document.getElementById('kb-content').value.trim();
+      if (content.length < 20) throw new Error('Content too short');
+      res = await fetch(API_BASE + '/documents/text', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ docType, title, content })
+      });
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+
+    document.getElementById('kb-title').value = '';
+    document.getElementById('kb-content').value = '';
+    document.getElementById('kb-file').value = '';
+    loadDocList();
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.classList.add('visible');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="ti ti-upload"></i> Add to knowledge base';
+  }
+}
+
+async function loadDocList() {
+  const listEl = document.getElementById('doc-list');
+  const countEl = document.getElementById('kb-count-text');
+  try {
+    const res = await fetch(API_BASE + '/documents');
+    const data = await res.json();
+    const docs = data.documents || [];
+    countEl.textContent = docs.length + ' reference document(s) ingested';
+
+    if (docs.length === 0) {
+      listEl.innerHTML = '<div class="empty-kb"><i class="ti ti-database-off" style="font-size:24px"></i><p>No reference documents yet. Add one to start grounding generations.</p></div>';
+      return;
+    }
+
+    listEl.innerHTML = docs.map(d => `
+      <div class="doc-list-item">
+        <i class="ti ti-file-text doc-list-icon"></i>
+        <div class="doc-list-info">
+          <div class="doc-list-title">${escHtml(d.title)}</div>
+          <div class="doc-list-meta">${d.chunkCount} chunk(s) · ${escHtml(d.sourceFile || '')}</div>
+        </div>
+        <span class="doc-list-type">${escHtml(d.docType)}</span>
+        <button class="del-btn" onclick="deleteDoc('${d.docId}')" title="Remove"><i class="ti ti-trash"></i></button>
+      </div>
+    `).join('');
+  } catch (e) {
+    countEl.textContent = 'Failed to load knowledge base';
+  }
+}
+
+async function deleteDoc(docId) {
+  try {
+    await fetch(API_BASE + '/documents/' + docId, { method: 'DELETE' });
+    loadDocList();
+  } catch (e) {}
+}
+
+checkHealth();
+</script>
+</body>
+</html>
